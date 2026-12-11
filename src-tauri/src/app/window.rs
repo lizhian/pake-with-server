@@ -1530,6 +1530,12 @@ fn build_window(
         });
     }
 
+    window_builder = pake_enhancements::configure_window(
+        window_builder,
+        &window_config.enhancements,
+        window_config.hide_title_bar,
+    );
+
     window_builder = window_builder.on_navigation(|_| true);
 
     let window = window_builder.build()?;

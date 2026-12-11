@@ -128,6 +128,8 @@ for (const frame of [false, true]) {
     "https://outside.example.net/track?next=https://service.example.net/login",
     "https://outside.example.net/login-tips",
     "https://outside.example.net/article#/signin",
+    "https://identity.example/connect/authorize",
+    "https://tenant.auth0.com/u/login/identifier",
   ]) {
     test(`${frame ? "frame" : "main"} external click reaches the browser once: ${destination}`, async () => {
       await fixture(frame, async (page, target) => {
@@ -281,8 +283,8 @@ test("a new-window link nobody handled opens in the app, not the browser", async
 
 for (const destination of [
   "https://slack.com/openid/connect/authorize?client_id=123",
-  "https://identity.example/connect/authorize",
-  "https://tenant.auth0.com/u/login/identifier",
+  "https://identity.example/connect/authorize?client_id=pake",
+  "https://tenant.auth0.com/u/login/identifier?returnTo=https%3A%2F%2Fmail.example.com%2F",
 ]) {
   test(`nested authentication remains in the app: ${destination}`, async () => {
     await fixture(false, async (page) => {

@@ -2,6 +2,7 @@ import fsExtra from 'fs-extra';
 import { DEFAULT_PAKE_OPTIONS as DEFAULT } from '../defaults';
 import { PakeError } from '../utils/error';
 import { PakeCliOptions } from '../types';
+import { parseManagedLocalAppConfigField } from '../extensions/managed-local-app';
 
 /**
  * `--config <path>` support: a declarative JSON manifest whose fields mirror
@@ -123,6 +124,12 @@ export async function loadConfigFile(
         code: 'INVALID_INPUT',
         hint: 'Field names are camelCase CLI option names; see schema/pake.schema.json.',
       });
+    }
+
+    const extension = parseManagedLocalAppConfigField(key, value);
+    if (extension.handled) {
+      (result.options as Record<string, unknown>)[key] = extension.value;
+      continue;
     }
 
     const expected = expectedTypeFor(key);

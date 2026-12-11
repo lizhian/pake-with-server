@@ -1,16 +1,43 @@
 <div align="center">
   <img src="https://raw.githubusercontent.com/tw93/Pake/52b662606332cbbe53760d4e5a5cec2f87769190/assets/logo.png" width="138" />
-  <h1>Pake</h1>
-  <p><b>一条命令把任意网页打包成轻量的桌面应用，支持 macOS、Windows 和 Linux，免费开源命令行，另有桌面版</b></p>
+  <h1>pake-with-server</h1>
+  <p><b>基于 <a href="https://github.com/tw93/Pake">Pake</a> 的分支，增加可选的本机服务启动与生命周期管理能力，支持 macOS、Windows 和 Linux。</b></p>
   <p><a href="README.md">English</a> · 中文 · <a href="README_TW.md">繁體</a> · <a href="README_JA.md">日本語</a> · <a href="README_KR.md">한국어</a> · <a href="README_DE.md">Deutsch</a> · <a href="README_FR.md">Français</a></p>
-  <a href="https://x.com/HiTw93" target="_blank"><img alt="twitter" src="https://img.shields.io/badge/follow-Tw93-red?style=flat-square&logo=x"></a>
-  <a href="https://t.me/+9f9gf4ZrFSQ2OWVl" target="_blank"><img alt="telegram" src="https://img.shields.io/badge/chat-telegram-blueviolet?style=flat-square&logo=Telegram"></a>
-  <a href="https://github.com/tw93/Pake/releases" target="_blank"><img alt="GitHub downloads" src="https://img.shields.io/github/downloads/tw93/Pake/total.svg?style=flat-square"></a>
-  <a href="https://github.com/tw93/Pake/commits" target="_blank"><img alt="GitHub commit" src="https://img.shields.io/github/commit-activity/m/tw93/Pake?style=flat-square"></a>
-  <a href="https://github.com/tw93/Pake/issues?q=is%3Aissue+is%3Aclosed" target="_blank"><img alt="GitHub closed issues" src="https://img.shields.io/github/issues-closed/tw93/Pake.svg?style=flat-square"></a>
 </div>
 
-> 这个仓库是免费开源的 Pake CLI，`pnpm install -g pake-cli` 只会安装它，想用图形界面可以单独下载 [Pake 桌面版](https://pake.run/zh)，功能更多也更易用。
+> 使用下方扩展功能，请从本仓库源码构建。官方 npm 包 `pake-cli` 和 [Pake 桌面版](https://pake.run/zh) 由上游 Pake 发布。
+
+## 受管理的本机服务（分支扩展）
+
+同时传入 `--server-port` 和 `--server-command`，即可把监听 `localhost`、`127.0.0.1` 或 `::1` 的前台 Web 服务打包成桌面应用，由应用管理服务进程。
+
+- **服务管理**：端口上已有服务时直接复用，否则执行命令并等待端口就绪。应用自己启动的服务在窗口隐藏时继续运行，在应用退出时停止。
+- **桌面集成**：可授权打包后的网页打开本地文件和目录，也可调整无边框窗口的拖拽区域及 macOS 窗口按钮的位置。
+- **详细文档**：完整参数和配置见 [受管理的本机服务扩展](docs/managed-local-server_CN.md)。启动命令会嵌入应用，请勿在其中写入密码或令牌。
+- **Pi Web 示例**：完整的受管理应用配方与构建说明见 [Pi Web 构建说明](build/pi-web/README.md) 和 [recipe.json](build/pi-web/recipe.json)。
+
+### 从源码构建
+
+安装 Node.js 22.12 或更新版本、pnpm，以及当前系统的 [Tauri 前置依赖](https://v2.tauri.app/start/prerequisites/)。Rust 版本以 [`rust-toolchain.toml`](rust-toolchain.toml) 为准。
+
+```bash
+git clone https://github.com/lizhian/pake-with-server.git
+cd pake-with-server
+pnpm install --frozen-lockfile
+pnpm run cli:build
+```
+
+安装 `pi-web` 并确认它在 `PATH` 中后，可以用下面的命令打包一个示例应用：
+
+```bash
+node dist/cli.js http://127.0.0.1:30141 --name PiWebDemo --server-port 30141 --server-command "pi-web --hostname 127.0.0.1 --port 30141 --no-open"
+```
+
+---
+
+## 上游 Pake 说明
+
+以下内容保留自上游 [tw93/Pake](https://github.com/tw93/Pake)，介绍上游通用能力、上游预构建常用包及上游 `pake-cli` npm 包用法。
 
 ## 特性
 

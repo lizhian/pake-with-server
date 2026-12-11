@@ -28,6 +28,7 @@ FROM base AS cargo-builder
 # recompiling 400+ crates from scratch.
 COPY rust-toolchain.toml /pake/
 COPY src-tauri/Cargo.toml src-tauri/Cargo.lock /pake/src-tauri/
+COPY src-tauri/extensions/pake-enhancements /pake/src-tauri/extensions/pake-enhancements
 RUN mkdir -p /pake/dist /pake/src-tauri/src && \
     printf '' > /pake/src-tauri/src/lib.rs && \
     printf 'fn main() {}\n' > /pake/src-tauri/src/main.rs && \

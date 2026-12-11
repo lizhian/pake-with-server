@@ -1,0 +1,172 @@
+/* Prefer native scrollbars and their system-controlled visibility. */
+@media screen {
+  * {
+    scrollbar-width: thin !important;
+    scrollbar-color: auto !important;
+  }
+}
+
+/* Keep both headers adapted while the sidebar slides over its fixed-width contents. */
+[data-pi-web-titlebar] {
+  --pi-web-titlebar-gutter: 80px;
+  box-sizing: border-box !important;
+  height: 36px !important;
+  flex-wrap: nowrap !important;
+  padding-left: var(--pi-web-titlebar-gutter) !important;
+}
+
+[data-pi-web-titlebar="main"] {
+  transition: var(--pi-web-titlebar-transition, padding-left 0.2s);
+}
+
+#session-sidebar.sidebar-open ~ * [data-pi-web-titlebar="main"] {
+  padding-left: 0 !important;
+}
+
+[data-pi-web-titlebar="sidebar"]
+  > .sidebar-tabs-list
+  > .sidebar-tab:first-child,
+#session-sidebar.sidebar-closed
+  ~ *
+  [data-pi-web-titlebar="main"]
+  > button:first-child {
+  border-left: 1px solid var(--border) !important;
+}
+
+/* Let Pi Web's own measured fitting states decide when to hide the brand. */
+[data-pi-web-titlebar="sidebar"][data-fit="2"] > .sidebar-brand {
+  display: none !important;
+}
+
+/* The full-width file panel covers the main header, including terminal tabs. */
+@media screen {
+  html[data-pi-web-titlebar-adapter]
+    #file-panel.right-panel-open.right-panel-full-width
+    > div:first-child {
+    box-sizing: border-box;
+    padding-left: 80px;
+  }
+
+  html[data-pi-web-titlebar-adapter]
+    #file-panel.right-panel-open.right-panel-full-width
+    > div:first-child
+    > div:first-child {
+    height: 100%;
+  }
+
+  html[data-pi-web-titlebar-adapter]
+    #file-panel.right-panel-open.right-panel-full-width
+    > div:first-child
+    > div:first-child
+    > [role="tablist"] {
+    height: 100% !important;
+  }
+
+  html[data-pi-web-titlebar-adapter]
+    #file-panel.right-panel-open.right-panel-full-width
+    > div:first-child
+    > div:first-child
+    > [role="tablist"]
+    > [role="tab"]:first-child {
+    border-left: 1px solid var(--border);
+  }
+}
+
+/* Pi Web also covers the window with this panel in its narrow layout. */
+@media screen and (max-width: 640px) {
+  html[data-pi-web-titlebar-adapter]
+    #file-panel.right-panel-open
+    > div:first-child {
+    box-sizing: border-box;
+    padding-left: 80px;
+  }
+
+  html[data-pi-web-titlebar-adapter]
+    #file-panel.right-panel-open
+    > div:first-child
+    > div:first-child {
+    height: 100%;
+  }
+
+  html[data-pi-web-titlebar-adapter]
+    #file-panel.right-panel-open
+    > div:first-child
+    > div:first-child
+    > [role="tablist"] {
+    height: 100% !important;
+  }
+
+  html[data-pi-web-titlebar-adapter]
+    #file-panel.right-panel-open
+    > div:first-child
+    > div:first-child
+    > [role="tablist"]
+    > [role="tab"]:first-child {
+    border-left: 1px solid var(--border);
+  }
+}
+
+/* Reserve a full control row without moving the exported messages pane. */
+@media screen {
+  html[data-pi-web-history-titlebar] #app > #sidebar {
+    box-sizing: border-box;
+    padding-top: 36px;
+  }
+
+  html[data-pi-web-history-titlebar] #app > #sidebar > .sidebar-header,
+  html[data-pi-web-history-titlebar]
+    #app
+    > #sidebar
+    > .sidebar-header
+    > .sidebar-controls {
+    padding-top: 0;
+  }
+}
+
+@media screen and (max-width: 900px) {
+  html[data-pi-web-history-titlebar] #hamburger {
+    top: 46px;
+  }
+}
+/* Leave the existing mention/download controls to the left of system Open. */
+[data-pi-web-file-row] > button:not([data-pi-web-open]),
+[data-pi-web-file-row] > a[download] {
+  translate: -24px 0;
+}
+
+button[data-pi-web-open] {
+  box-sizing: border-box;
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-panel);
+  color: var(--text-muted);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+}
+
+[data-pi-web-file-row]:hover > button[data-pi-web-open],
+[data-pi-web-file-row]:focus-within > button[data-pi-web-open],
+button[data-pi-web-open]:disabled {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+button[data-pi-web-open]:hover {
+  color: var(--text);
+}
+
+button[data-pi-web-open]:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}

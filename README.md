@@ -1,16 +1,43 @@
 <div align="center">
   <img src="https://raw.githubusercontent.com/tw93/Pake/52b662606332cbbe53760d4e5a5cec2f87769190/assets/logo.png" width="138" />
-  <h1>Pake</h1>
-  <p><b>Turn any website into a lightweight desktop app with one command. Supports macOS, Windows and Linux. Free open-source CLI, plus a desktop app.</b></p>
+  <h1>pake-with-server</h1>
+  <p><b>A fork of <a href="https://github.com/tw93/Pake">Pake</a> that adds optional managed localhost server startup and lifecycle control. Supports macOS, Windows, and Linux.</b></p>
   <p>English · <a href="README_CN.md">中文</a> · <a href="README_TW.md">繁體</a> · <a href="README_JA.md">日本語</a> · <a href="README_KR.md">한국어</a> · <a href="README_DE.md">Deutsch</a> · <a href="README_FR.md">Français</a></p>
-  <a href="https://x.com/HiTw93" target="_blank"><img alt="twitter" src="https://img.shields.io/badge/follow-Tw93-red?style=flat-square&logo=x"></a>
-  <a href="https://t.me/+9f9gf4ZrFSQ2OWVl" target="_blank"><img alt="telegram" src="https://img.shields.io/badge/chat-telegram-blueviolet?style=flat-square&logo=Telegram"></a>
-  <a href="https://github.com/tw93/Pake/releases" target="_blank"><img alt="GitHub downloads" src="https://img.shields.io/github/downloads/tw93/Pake/total.svg?style=flat-square"></a>
-  <a href="https://github.com/tw93/Pake/commits" target="_blank"><img alt="GitHub commit" src="https://img.shields.io/github/commit-activity/m/tw93/Pake?style=flat-square"></a>
-  <a href="https://github.com/tw93/Pake/issues?q=is%3Aissue+is%3Aclosed" target="_blank"><img alt="GitHub closed issues" src="https://img.shields.io/github/issues-closed/tw93/Pake.svg?style=flat-square"></a>
 </div>
 
-> This repo is the free open-source Pake CLI, and `pnpm install -g pake-cli` installs only the CLI. The [Pake desktop app](https://pake.run/) has more features, is easier to use, and is a separate download.
+> Build this repository from source to use the extensions below. The official `pake-cli` npm package and [Pake desktop app](https://pake.run/) come from upstream Pake.
+
+## Managed Local Server (Fork Extension)
+
+Pass `--server-port` and `--server-command` together to package a foreground Web service listening on `localhost`, `127.0.0.1`, or `::1` into an app that manages the service.
+
+- **Lifecycle**: The app reuses an existing listener on the specified port or starts the command and waits for it to listen. A service the app starts keeps running when the window is hidden and stops when the app quits.
+- **Desktop integration**: Opt in to opening files and folders from the packaged page. Customize the draggable strip on frameless windows and the position of the window buttons on macOS.
+- **Documentation**: See [Managed Local Server Extension](docs/managed-local-server.md) for the full options and configuration. The command is embedded in the app, so keep credentials out of it.
+- **Pi Web example**: See the [Pi Web build guide](build/pi-web/README.md) (Chinese) and [recipe.json](build/pi-web/recipe.json) for a full managed-app recipe.
+
+### Build From Source
+
+Install Node.js 22.12 or newer, pnpm, and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS. For Rust, use the version pinned in [`rust-toolchain.toml`](rust-toolchain.toml).
+
+```bash
+git clone https://github.com/lizhian/pake-with-server.git
+cd pake-with-server
+pnpm install --frozen-lockfile
+pnpm run cli:build
+```
+
+With `pi-web` installed and available on `PATH`, try packaging a demo app:
+
+```bash
+node dist/cli.js http://127.0.0.1:30141 --name PiWebDemo --server-port 30141 --server-command "pi-web --hostname 127.0.0.1 --port 30141 --no-open"
+```
+
+---
+
+## Upstream Pake
+
+The sections below document upstream [tw93/Pake](https://github.com/tw93/Pake) features, prebuilt upstream apps, and the upstream `pake-cli` npm package.
 
 ## Features
 

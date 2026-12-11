@@ -22,6 +22,7 @@ import {
 } from '@/utils/dir';
 import { PakeError } from '@/utils/error';
 import { LINUX_TARGET_TYPES, resolveLinuxBundleTargets } from '@/utils/targets';
+import { applyEnhancementConfig } from '@/extensions/enhancements';
 import { validateInjectInput } from '@/utils/validate';
 import {
   applyDarwinIconComposerPackage,
@@ -686,6 +687,7 @@ export async function mergeConfig(
   await mergeIcons(options, name, tauriConf, platform, safeAppName);
 
   await injectCustomCode(options, tauriConf);
+  applyEnhancementConfig(options, tauriConf, platform);
 
   if (platform === 'darwin') {
     await generateMacEntitlements(camera, microphone);

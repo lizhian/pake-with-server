@@ -1,7 +1,16 @@
+import type {
+  ManagedLocalAppResolvedOptions,
+  ManagedWindowConfig,
+} from './extensions/managed-local-app/contracts.js';
+import type {
+  EnhancementCliOptions,
+  EnhancementPakeConfig,
+} from './extensions/enhancements.js';
+
 export type SupportedPlatform = 'win32' | 'darwin' | 'linux';
 export type TauriPlatform = 'windows' | 'macos' | 'linux';
 
-export interface PakeCliOptions {
+export interface PakeCliOptions extends EnhancementCliOptions {
   // Application name
   name?: string;
 
@@ -175,7 +184,8 @@ export interface PakeCliOptions {
   microphone: boolean;
 }
 
-export interface PakeAppOptions extends PakeCliOptions {
+export interface PakeAppOptions
+  extends PakeCliOptions, ManagedLocalAppResolvedOptions {
   identifier: string;
 }
 
@@ -185,7 +195,7 @@ export interface PlatformSpecific<T> {
   windows: T;
 }
 
-export interface WindowConfig {
+export interface WindowConfig extends ManagedWindowConfig {
   url: string;
   hide_title_bar: boolean;
   navigation_buttons: boolean;
@@ -217,7 +227,7 @@ export interface WindowConfig {
   new_window: boolean;
 }
 
-export interface PakeConfig {
+export interface PakeConfig extends EnhancementPakeConfig {
   windows: WindowConfig[];
   user_agent: PlatformSpecific<string>;
   system_tray: PlatformSpecific<boolean>;

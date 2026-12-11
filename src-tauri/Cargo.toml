@@ -8,6 +8,11 @@ repository = "https://github.com/tw93/Pake"
 edition = "2021"
 rust-version = "1.85.0"
 
+[workspace]
+members = ["extensions/pake-enhancements"]
+default-members = ["."]
+resolver = "2"
+
 [lib]
 name = "app_lib"
 crate-type = ["staticlib", "cdylib", "lib"]
@@ -44,6 +49,7 @@ tauri-plugin-global-shortcut = { version = "2.4.1" }
 tauri-plugin-opener = { version = "2.7.3" }
 tauri-plugin-single-instance = "2.5.5"
 tauri-plugin-notification = "2.8.1"
+pake-enhancements = { path = "extensions/pake-enhancements" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6"
@@ -149,6 +155,8 @@ content-blocking = ["dep:adblock", "dep:flate2", "dep:webkit2gtk-sys"]
 # Tauri's macOS proxy APIs require macOS 14 or later. The CLI enables this
 # feature only after checking the host Darwin version.
 macos-proxy = ["tauri/macos-proxy"]
+# Fork extension: compile local process management only for managed-server builds.
+managed-server = ["pake-enhancements/managed-server"]
 # by default Tauri runs in production mode
 # when `tauri dev` runs it is executed with `cargo run --no-default-features` if `devPath` is an URL
 default = ["custom-protocol"]

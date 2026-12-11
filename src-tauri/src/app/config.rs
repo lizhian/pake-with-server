@@ -70,6 +70,8 @@ pub struct WindowConfig {
     pub min_height: f64,
     #[serde(default)]
     pub ignore_certificate_errors: bool,
+    #[serde(flatten)]
+    pub enhancements: pake_enhancements::WindowConfig,
 }
 
 fn default_zoom() -> u32 {
@@ -177,6 +179,8 @@ pub struct PakeConfig {
     /// directories follow the identifier rather than the product name.
     #[serde(skip)]
     pub runtime_app: bool,
+    #[serde(flatten)]
+    pub enhancements: pake_enhancements::AppConfig,
 }
 
 impl PakeConfig {
@@ -198,6 +202,25 @@ impl PakeConfig {
     pub fn remote_capability(
         &self,
     ) -> Result<Option<RemoteCapability>, Box<dyn std::error::Error>> {
+        let origins = self.remote_origin_patterns(true)?;
+        if origins.is_empty() {
+            return Ok(None);
+        }
+
+        // Reuse the local permission set, including scopes, without keeping a
+        // second list that can drift or widening grants after navigation.
+        let mut capability: Capability =
+            serde_json::from_str(include_str!("../../capabilities/default.json"))?;
+        capability.identifier = "pake-configured-origins".into();
+        capability.local = false;
+        capability.remote = Some(CapabilityRemote { urls: origins });
+        Ok(Some(RemoteCapability(capability)))
+    }
+
+    pub(crate) fn remote_origin_patterns(
+        &self,
+        include_www_alias: bool,
+    ) -> Result<Vec<String>, Box<dyn std::error::Error>> {
         let mut origins = Vec::new();
         for window in self
             .windows
@@ -229,22 +252,13 @@ impl PakeConfig {
                     Ok(())
                 };
             push_origin(&mut origins, host)?;
-            if let Some(alias) = apex_www_alias(host) {
-                push_origin(&mut origins, &alias)?;
+            if include_www_alias {
+                if let Some(alias) = apex_www_alias(host) {
+                    push_origin(&mut origins, &alias)?;
+                }
             }
         }
-        if origins.is_empty() {
-            return Ok(None);
-        }
-
-        // Reuse the local permission set, including scopes, without keeping a
-        // second list that can drift or widening grants after navigation.
-        let mut capability: Capability =
-            serde_json::from_str(include_str!("../../capabilities/default.json"))?;
-        capability.identifier = "pake-configured-origins".into();
-        capability.local = false;
-        capability.remote = Some(CapabilityRemote { urls: origins });
-        Ok(Some(RemoteCapability(capability)))
+        Ok(origins)
     }
 }
 

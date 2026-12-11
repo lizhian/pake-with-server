@@ -937,6 +937,99 @@ function resolveLinuxBundleTargets(targets) {
     return { bundleTargets, hasValidTarget: requested.length > 0 };
 }
 
+function validateManagedLocalAppOptions(options, url) {
+    const hasTrafficLightX = options.trafficLightX !== undefined;
+    const hasTrafficLightY = options.trafficLightY !== undefined;
+    if (hasTrafficLightX !== hasTrafficLightY) {
+        throw new PakeError('--traffic-light-x and --traffic-light-y must be provided together.', {
+            code: 'INVALID_INPUT',
+            hint: 'Pass both coordinates or omit both.',
+        });
+    }
+    const hasPort = options.serverPort !== undefined;
+    const hasCommand = options.serverCommand !== undefined;
+    const command = options.serverCommand?.trim();
+    if (hasCommand && !command) {
+        throw new PakeError('--server-command must not be empty.', {
+            code: 'INVALID_INPUT',
+            hint: 'Pass the foreground command that starts the local web server.',
+        });
+    }
+    if (hasPort !== hasCommand) {
+        throw new PakeError('--server-port and --server-command must be provided together.', {
+            code: 'INVALID_INPUT',
+            hint: 'Pass both options to manage a local server, or omit both.',
+        });
+    }
+    if (!hasPort || !command)
+        return undefined;
+    if (options.multiInstance) {
+        throw new PakeError('--server-port/--server-command cannot be used with --multi-instance.', {
+            code: 'INVALID_INPUT',
+            hint: 'Use the default single-instance mode so one app process owns the managed server.',
+        });
+    }
+    let target;
+    try {
+        target = new URL(url);
+    }
+    catch {
+        throw new PakeError('Managed local servers require an HTTP or HTTPS URL.', {
+            code: 'INVALID_INPUT',
+            hint: `Use http://127.0.0.1:${options.serverPort} or an equivalent loopback URL.`,
+        });
+    }
+    const hostname = target.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+    if (!['http:', 'https:'].includes(target.protocol) ||
+        !['localhost', '127.0.0.1', '::1'].includes(hostname)) {
+        throw new PakeError('Managed local servers require a loopback HTTP or HTTPS URL.', {
+            code: 'INVALID_INPUT',
+            hint: `Use http://127.0.0.1:${options.serverPort}, http://localhost:${options.serverPort}, or the IPv6 loopback equivalent.`,
+        });
+    }
+    const effectivePort = target.port
+        ? Number(target.port)
+        : target.protocol === 'https:'
+            ? 443
+            : 80;
+    if (effectivePort !== options.serverPort) {
+        throw new PakeError(`Target URL port ${effectivePort} does not match --server-port ${options.serverPort}.`, {
+            code: 'INVALID_INPUT',
+            hint: 'Use the same port in the target URL and --server-port.',
+        });
+    }
+    options.serverCommand = command;
+    return hostname;
+}
+function hasManagedServerConfig(options) {
+    return (options.serverHost !== undefined &&
+        options.serverPort !== undefined &&
+        Boolean(options.serverCommand));
+}
+function getManagedServerBuildFeatures(options) {
+    return hasManagedServerConfig(options) ? ['managed-server'] : [];
+}
+
+const MANAGED_LOCAL_APP_DEFAULTS = {
+    dragRegionHeight: 20,
+    serverTimeout: 30,
+};
+
+function buildManagedWindowConfigOverrides(options, platform) {
+    const overrides = {};
+    if (platform === 'darwin' &&
+        options.hideTitleBar &&
+        options.trafficLightX !== undefined &&
+        options.trafficLightY !== undefined) {
+        overrides.traffic_light_x = options.trafficLightX;
+        overrides.traffic_light_y = options.trafficLightY;
+    }
+    if (options.dragRegionHeight !== MANAGED_LOCAL_APP_DEFAULTS.dragRegionHeight) {
+        overrides.drag_region_height = options.dragRegionHeight;
+    }
+    return overrides;
+}
+
 // Extracts the domain from a given URL.
 function getDomain(inputUrl) {
     try {
@@ -1097,6 +1190,119 @@ function validateInjectInput(inject, cwd = process.cwd()) {
         }
     }
     return files;
+}
+
+const MANAGED_LOCAL_APP_CONFIG = {
+    stringKeys: ['serverCommand'],
+    integerKeys: ['serverPort', 'serverTimeout'],
+    numberRanges: {
+        serverPort: { min: 1, max: 65535 },
+        serverTimeout: { min: 1, max: 3600 },
+        trafficLightX: { min: 0 },
+        trafficLightY: { min: 0 },
+        dragRegionHeight: { min: 0 },
+    },
+};
+function getManagedLocalAppConfigRule(key) {
+    if (MANAGED_LOCAL_APP_CONFIG.stringKeys.includes(key)) {
+        return { type: 'string' };
+    }
+    const range = MANAGED_LOCAL_APP_CONFIG.numberRanges[key];
+    if (!range)
+        return undefined;
+    return {
+        type: 'number',
+        range,
+        integer: MANAGED_LOCAL_APP_CONFIG.integerKeys.includes(key),
+    };
+}
+function validateIntegerRange(value, name, min, max) {
+    const parsed = Number(value);
+    if (!Number.isInteger(parsed) || parsed < min || parsed > max) {
+        throw new InvalidArgumentError(`${name} must be an integer between ${min} and ${max}.`);
+    }
+    return parsed;
+}
+function validateServerPort(value) {
+    return validateIntegerRange(value, 'Port', 1, 65535);
+}
+function validateServerTimeout(value) {
+    return validateIntegerRange(value, 'Timeout', 1, 3600);
+}
+function addManagedLocalAppOptions(command, defaults) {
+    return command
+        .option('--traffic-light-x <number>', 'macOS traffic light horizontal position', validateNumberInput)
+        .option('--traffic-light-y <number>', 'macOS traffic light vertical position', validateNumberInput)
+        .option('--drag-region-height <number>', 'Height of the draggable top strip in pixels', validateNumberInput, defaults.dragRegionHeight)
+        .option('--server-port <number>', 'Local server port to probe and manage', validateServerPort)
+        .option('--server-command <string>', 'Shell command that starts the local server')
+        .option('--server-timeout <seconds>', 'Seconds to wait for the local server', validateServerTimeout, defaults.serverTimeout);
+}
+function parseManagedLocalAppConfigField(key, value) {
+    const rule = getManagedLocalAppConfigRule(key);
+    if (!rule)
+        return { handled: false };
+    if (typeof value !== rule.type) {
+        throw new PakeError(`Config field "${key}" must be of type ${rule.type}.`, {
+            code: 'INVALID_INPUT',
+            hint: 'See schema/pake.schema.json for field types.',
+        });
+    }
+    if (typeof value === 'number') {
+        const min = rule.range?.min ?? 0;
+        const max = rule.range?.max;
+        if (!Number.isFinite(value) ||
+            (rule.integer && !Number.isInteger(value)) ||
+            value < min ||
+            (max !== undefined && value > max)) {
+            const bounds = max !== undefined ? `${min}-${max}` : `>= ${min}`;
+            const kind = rule.integer ? 'an integer' : 'a finite number';
+            throw new PakeError(`Config field "${key}" must be ${kind} (${bounds}).`, {
+                code: 'INVALID_INPUT',
+                hint: 'See schema/pake.schema.json for field ranges.',
+            });
+        }
+    }
+    return { handled: true, value: value };
+}
+
+function applyManagedLocalAppConfig(options, tauriConf, platform) {
+    if (options.trafficLightX !== undefined) {
+        if (platform !== 'darwin') {
+            logger.warn('✼ --traffic-light-x/--traffic-light-y are only supported on macOS and will be ignored on this platform.');
+        }
+        else if (!options.hideTitleBar) {
+            logger.warn('✼ --traffic-light-x/--traffic-light-y require --hide-title-bar and will be ignored.');
+        }
+    }
+    Object.assign(tauriConf.pake.windows[0], buildManagedWindowConfigOverrides(options, platform));
+    if (!hasManagedServerConfig(options)) {
+        delete tauriConf.pake.server;
+        return;
+    }
+    tauriConf.pake.server = {
+        host: options.serverHost,
+        port: options.serverPort,
+        command: options.serverCommand,
+        timeout: options.serverTimeout,
+    };
+}
+
+const ENHANCEMENT_DEFAULTS = {
+    ...MANAGED_LOCAL_APP_DEFAULTS,
+    allowOpenPath: false,
+};
+function addEnhancementOptions(command, defaults) {
+    return addManagedLocalAppOptions(command, defaults).option('--allow-open-path', 'Allow app pages to open local paths with the system default application', defaults.allowOpenPath);
+}
+function applyEnhancementConfig(options, tauriConf, platform) {
+    applyManagedLocalAppConfig(options, tauriConf, platform);
+    if (options.allowOpenPath) {
+        tauriConf.pake.allow_open_path = true;
+    }
+    else {
+        delete tauriConf.pake.allow_open_path;
+    }
 }
 
 const ACTOOL_VERSION_ARGS = [
@@ -1784,6 +1990,7 @@ async function mergeConfig(url, options, tauriConf) {
     const safeAppName = getSafeAppName(name);
     await mergeIcons(options, name, tauriConf, platform, safeAppName);
     await injectCustomCode(options, tauriConf);
+    applyEnhancementConfig(options, tauriConf, platform);
     if (platform === 'darwin') {
         await generateMacEntitlements(camera, microphone);
     }
@@ -1891,7 +2098,8 @@ function getInstallTimeout() {
     return process.platform === 'win32' ? 900000 : 600000;
 }
 function getBuildTimeout() {
-    return 900000;
+    const timeout = Number(process.env.PAKE_BUILD_TIMEOUT_MS);
+    return Number.isInteger(timeout) && timeout > 0 ? timeout : 900000;
 }
 let packageManagerCache = null;
 function parseMajorVersion(version) {
@@ -2350,6 +2558,7 @@ class BaseBuilder {
     }
     getBuildFeatures() {
         const features = ['cli-build'];
+        features.push(...getManagedServerBuildFeatures(this.options));
         // Add macos-proxy feature for modern macOS (Darwin 23+ = macOS 14+)
         if (IS_MAC) {
             const macOSVersion = this.getMacOSMajorVersion();
@@ -3856,6 +4065,7 @@ async function handleOptions(options, url) {
     const { platform } = process;
     const isActions = process.env.GITHUB_ACTIONS;
     let name = options.name;
+    const serverHost = validateManagedLocalAppOptions(options, url);
     const pathExists = await fsExtra.pathExists(url);
     if (!options.name) {
         const defaultName = pathExists
@@ -3891,6 +4101,7 @@ async function handleOptions(options, url) {
         ...options,
         name: resolvedName,
         identifier: resolveIdentifier(url, options.name, options.identifier),
+        serverHost,
     };
     // --safe-domain is sugar over --internal-url-regex; an explicit regex wins.
     if (!options.internalUrlRegex && options.safeDomain) {
@@ -3907,6 +4118,7 @@ async function handleOptions(options, url) {
 }
 
 const DEFAULT_PAKE_OPTIONS = {
+    ...ENHANCEMENT_DEFAULTS,
     icon: '',
     height: 780,
     width: 1200,
@@ -3979,7 +4191,7 @@ ${green('| |_) / _` | |/ / _ \\')}
 ${green('|  __/ (_| |   <  __/')}  ${yellow('https://github.com/tw93/pake')}
 ${green('|_|   \\__,_|_|\\_\\___|  can turn any webpage into a desktop app with Rust.')}
 `;
-    return program$1
+    const configuredProgram = program$1
         .addHelpText('beforeAll', logo)
         .usage(`[url] [options]`)
         .helpOption('-h, --help', 'Show all CLI options')
@@ -4131,7 +4343,8 @@ ${green('|_|   \\__,_|_|\\_\\___|  can turn any webpage into a desktop app with 
         .hideHelp())
         .addOption(new Option('--microphone', 'Request microphone permission on macOS')
         .default(DEFAULT_PAKE_OPTIONS.microphone)
-        .hideHelp())
+        .hideHelp());
+    return addEnhancementOptions(configuredProgram, DEFAULT_PAKE_OPTIONS)
         .version(packageJson.version, '-v, --version')
         .configureHelp({
         sortSubcommands: true,
@@ -4243,6 +4456,11 @@ async function loadConfigFile(configPath, validKeys) {
                 code: 'INVALID_INPUT',
                 hint: 'Field names are camelCase CLI option names; see schema/pake.schema.json.',
             });
+        }
+        const extension = parseManagedLocalAppConfigField(key, value);
+        if (extension.handled) {
+            result.options[key] = extension.value;
+            continue;
         }
         const expected = expectedTypeFor(key);
         if (expected && !matchesType(value, expected)) {
