@@ -154,6 +154,40 @@ test("opens original directory/file paths from the rightmost action without acti
     await page.evaluate(() => window.finishOpen());
   }));
 
+test("adds and restores Open on changed rows without rescanning the tree", () =>
+  withTree(true, async (page) => {
+    await page.evaluate(() => {
+      const tree = document.querySelector(".sidebar-files-scroll");
+      const query = tree.querySelectorAll.bind(tree);
+      window.scans = 0;
+      tree.querySelectorAll = (selector) => {
+        window.scans++;
+        return query(selector);
+      };
+      const row = document.createElement("div");
+      row.id = "new-row";
+      row.innerHTML = '<span title="/tmp/new"></span>';
+      tree.append(row, document.createElement("div"));
+    });
+    const button = page.locator("#new-row button[data-pi-web-open]");
+    await button.waitFor();
+    await button.evaluate((element) => element.remove());
+    await button.waitFor();
+    await page.evaluate(() => {
+      const row = document.querySelector(
+        ".sidebar-files-scroll",
+      ).lastElementChild;
+      const label = row.appendChild(document.createElement("span"));
+      queueMicrotask(() => {
+        label.title = "/tmp/late";
+      });
+    });
+    await page.waitForFunction(
+      () => document.querySelectorAll("button[data-pi-web-open]").length === 4,
+    );
+    assert.equal(await page.evaluate(() => window.scans), 0);
+  }));
+
 test("respects native context and recovers across remounts, reinjection, path updates and failures", async () => {
   await withTree(true, async (page) => {
     await page.evaluate(() => window.mountTree());

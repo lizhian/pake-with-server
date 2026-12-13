@@ -27,9 +27,9 @@
 
 ## Fork 维护边界
 
-CLI 增强入口 `bin/extensions/enhancements.ts` 委托 `bin/extensions/managed-local-app/` 处理受管理服务，并承接独立的 `--allow-open-path` 开关。配置加载器只分发一次增强字段；上游原有数值校验和精确 origin 权限生成继续负责原有行为。
+`bin/extensions/options.ts` 声明 CLI 参数、默认值和配置文件共用的取值范围。`bin/extensions/enhancements.ts` 校验参数组合并写入运行时配置。构建器根据同一份已校验的服务配置决定是否启用 `managed-server`，配置写入器将其保存到 `pake.json`。
 
-原生实现封装在 `src-tauri/extensions/pake-enhancements` workspace crate 中。应用只保留单实例插件之后的运行时入口、复用上游固定入口源的 capability 接入，以及所有窗口共用的构建入口。通过 flatten 配置保留现有 JSON 字段。窗口定制和路径打开授权独立于 `managed-server` feature；对话框和进程管理依赖仅在受管理服务构建中启用。
+`src-tauri/extensions/pake-enhancements` 负责进程管理、窗口设置和可选的文件打开授权。宿主在单实例插件之后注册服务。`PakeConfig::runtime_capabilities` 一次校验所有入口源。常规 IPC 兼容符合条件的主域名和 www 别名，文件打开权限仅授予打包的本地页面和显式配置的入口源。窗口设置和文件打开授权独立于 `managed-server`。
 
 `.github/managed-local-apps.json` 保存配方路径和通用平台目标；Pi Web 配方位于 `build/pi-web/recipe.json`，发布流程据此生成构建矩阵和预期产物文件名。增加应用只需增加配方，现有应用标识和发布文件名保持兼容。
 

@@ -9,8 +9,9 @@ struct Fixture {
 impl Fixture {
     fn new() -> Self {
         let directory = std::env::temp_dir().join(format!(
-            "pake-server-{}-{}",
+            "pake-server-{}-{:?}-{}",
             std::process::id(),
+            std::thread::current().id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap()
@@ -72,7 +73,7 @@ fn config(port: u16, command: String, timeout: u64) -> ServerConfig {
 }
 fn assert_closed(port: u16) {
     let deadline = Instant::now() + Duration::from_secs(5);
-    while port_is_listening(&config(port, String::new(), 1)).unwrap() {
+    while TcpStream::connect(("127.0.0.1", port)).is_ok() {
         assert!(
             Instant::now() < deadline,
             "owned descendant remained on port {port}"
@@ -84,56 +85,44 @@ fn assert_closed(port: u16) {
 fn reuses_an_existing_listener_without_ownership() {
     let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let port = listener.local_addr().unwrap().port();
-    assert!(start_or_reuse(Some(&config(port, "unused".into(), 1)))
+    assert!(start_or_reuse(&config(port, "unused".into(), 1))
         .unwrap()
         .is_none());
-    assert!(port_is_listening(&config(port, String::new(), 1)).unwrap());
+    assert!(TcpStream::connect(listener.local_addr().unwrap()).is_ok());
 }
 #[test]
 fn starts_and_terminates_an_owned_process_tree() {
     let fixture = Fixture::new();
     let port = free_port();
-    let server = start_or_reuse(Some(&config(port, fixture.command("parent", port), 5)))
+    let server = start_or_reuse(&config(port, fixture.command("parent", port), 5))
         .unwrap()
         .unwrap();
-    assert!(port_is_listening(&config(port, String::new(), 1)).unwrap());
+    assert!(TcpStream::connect(("127.0.0.1", port)).is_ok());
     let owned = Arc::new(Mutex::new(Some(server)));
     terminate_owned(&owned);
     assert_closed(port);
 }
-#[test]
-fn reports_early_exit_and_cleans_surviving_descendants() {
+
+fn assert_failed_start_cleans_child(mode: &str, timeout: u64, expected: &str) {
     let fixture = Fixture::new();
     let child_port = free_port();
-    let port = free_port();
-    let error = start_or_reuse(Some(&config(
-        port,
-        fixture.command("orphan", child_port),
-        5,
-    )))
-    .unwrap_err();
-    assert!(error.contains("exited before port"), "{error}");
+    let command = fixture.command(mode, child_port);
+    let error = start_or_reuse(&config(free_port(), command, timeout)).unwrap_err();
+    assert!(error.contains(expected), "{error}");
     assert_eq!(
         std::fs::read_to_string(fixture.directory.join("ready")).unwrap(),
         child_port.to_string()
     );
     assert_closed(child_port);
 }
+
+#[test]
+fn reports_early_exit_and_cleans_surviving_descendants() {
+    assert_failed_start_cleans_child("orphan", 5, "exited before port");
+}
+
 #[test]
 fn reports_timeout_and_cleans_the_process_tree() {
-    let fixture = Fixture::new();
-    let child_port = free_port();
-    let port = free_port();
-    let error = start_or_reuse(Some(&config(
-        port,
-        fixture.command("parent", child_port),
-        1,
-    )))
-    .unwrap_err();
-    assert!(error.contains("within 1 seconds"), "{error}");
-    assert_eq!(
-        std::fs::read_to_string(fixture.directory.join("ready")).unwrap(),
-        child_port.to_string()
-    );
-    assert_closed(child_port);
+    // Allow the login shell and descendant to start even during a parallel build.
+    assert_failed_start_cleans_child("parent", 3, "within 3 seconds");
 }

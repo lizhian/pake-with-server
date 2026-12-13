@@ -5,7 +5,7 @@ mod process;
 mod server;
 mod window;
 
-pub use open_path::runtime_capabilities;
+pub use open_path::open_path_capability;
 use serde::{Deserialize, Serialize};
 pub use window::{configure_window, WindowConfig};
 
@@ -26,10 +26,10 @@ pub fn configure_runtime(
 ) -> Result<tauri::Builder<tauri::Wry>, Box<dyn std::error::Error>> {
     open_path::configure(config, tauri_config)?;
     #[cfg(feature = "managed-server")]
-    if config.server.is_some() {
+    if let Some(server) = &config.server {
         return Ok(builder
             .plugin(tauri_plugin_dialog::init())
-            .plugin(server::plugin(config.server.clone(), multi_instance)));
+            .plugin(server::plugin(server.clone(), multi_instance)));
     }
     let _ = (config, multi_instance);
     Ok(builder)

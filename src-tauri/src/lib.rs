@@ -598,16 +598,7 @@ pub fn run_app() {
         .setup(move |app| {
             // Grant remote IPC only to the immutable, packaged entry origins,
             // before any webview can start loading untrusted content.
-            let entry_origins = if pake_config.enhancements.allow_open_path {
-                pake_config.remote_origin_patterns(false)?
-            } else {
-                Vec::new()
-            };
-            app.add_capability(pake_enhancements::runtime_capabilities(
-                &pake_config.enhancements,
-                pake_config.remote_capability()?,
-                entry_origins,
-            ))?;
+            app.add_capability(pake_config.runtime_capabilities()?)?;
             // No Dock icon: the app is reached through its menu bar icon.
             #[cfg(target_os = "macos")]
             if pake_config.hides_dock_icon() {
@@ -829,10 +820,6 @@ pub fn run_app() {
 pub fn run() {
     run_app()
 }
-
-#[cfg(test)]
-#[path = "../extensions/pake-enhancements/tests/host/open_path.rs"]
-mod enhancement_open_path_tests;
 
 #[cfg(test)]
 mod tests {

@@ -1,70 +1,34 @@
-// Loaded by the host application's test module to use its generated ACL manifest.
-use crate::app::config::PakeConfig;
-use std::collections::BTreeMap;
-use tauri::ipc::RuntimeCapability;
-use tauri::utils::acl::{
-    capability::{Capability, CapabilityFile},
-    manifest::Manifest,
-    resolved::Resolved,
-    ExecutionContext,
-};
-use tauri::Url;
-
-fn config_for(url: &str) -> PakeConfig {
-    let mut config: PakeConfig = serde_json::from_str(include_str!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/pake.json"
-    )))
-    .unwrap();
-    config.windows[0].url = url.into();
-    config.windows[0].url_type = "web".into();
-    config
-}
-
-fn resolve(config: &PakeConfig) -> Resolved {
-    let manifest: BTreeMap<String, Manifest> = serde_json::from_str(include_str!(concat!(
-        env!("OUT_DIR"),
-        "/acl-manifests.json"
-    )))
-    .unwrap();
-    let local: Capability = serde_json::from_str(include_str!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/capabilities/default.json"
-    )))
-    .unwrap();
-    let mut capabilities = BTreeMap::from([(local.identifier.clone(), local)]);
-    let CapabilityFile::List(enhanced) = pake_enhancements::runtime_capabilities(
-        &config.enhancements,
-        config.remote_capability().unwrap(),
-        config.remote_origin_patterns(false).unwrap(),
-    )
-    .build() else {
-        unreachable!()
-    };
-    for capability in enhanced {
-        capabilities.insert(capability.identifier.clone(), capability);
-    }
-    Resolved::resolve(
-        &manifest,
-        capabilities,
-        tauri::utils::platform::Target::current(),
-    )
-    .unwrap()
-}
-
-fn allows(acl: &Resolved, command: &str, label: &str, url: Option<&str>) -> bool {
-    acl.allowed_commands.get(command).is_some_and(|grants| {
-        grants.iter().any(|grant| {
-            let context_matches = match (&grant.context, url) {
-                (ExecutionContext::Local, None) => true,
-                (ExecutionContext::Remote { url: pattern }, Some(url)) => {
-                    pattern.test(&Url::parse(url).unwrap())
-                }
-                _ => false,
-            };
-            context_matches && grant.webviews.iter().any(|pattern| pattern.matches(label))
-        })
-    })
+// Included in the host config tests to exercise the packaged ACL manifest.
+#[test]
+fn open_path_includes_explicit_entries_even_when_one_is_an_alias() {
+    let mut config = config_for("https://example.com");
+    config.enhancements.allow_open_path = true;
+    let mut second = config.windows[0].clone();
+    second.url = "https://www.example.com/docs".into();
+    config.windows.push(second);
+    let capabilities = config.runtime_capabilities().unwrap().0;
+    assert_eq!(capabilities.len(), 2);
+    let opener = capabilities
+        .iter()
+        .find(|c| c.identifier == "pake-open-path")
+        .unwrap();
+    let remote = capabilities
+        .iter()
+        .find(|c| c.identifier == "pake-configured-origins")
+        .unwrap();
+    assert!(opener.local);
+    assert_eq!(
+        opener.remote.as_ref().unwrap().urls,
+        ["https://example.com/*", "https://www.example.com/*"]
+    );
+    assert_eq!(opener.webviews, remote.webviews);
+    assert_eq!(opener.windows, remote.windows);
+    assert_eq!(
+        serde_json::to_value(&opener.permissions).unwrap(),
+        serde_json::json!([{
+            "identifier": "opener:allow-open-path", "allow": [{ "path": "**" }], "deny": []
+        }])
+    );
 }
 
 #[test]

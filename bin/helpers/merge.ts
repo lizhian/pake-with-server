@@ -687,7 +687,7 @@ export async function mergeConfig(
   await mergeIcons(options, name, tauriConf, platform, safeAppName);
 
   await injectCustomCode(options, tauriConf);
-  applyEnhancementConfig(options, tauriConf, platform);
+  applyEnhancementConfig(options, tauriConf.pake, platform);
 
   if (platform === 'darwin') {
     await generateMacEntitlements(camera, microphone);

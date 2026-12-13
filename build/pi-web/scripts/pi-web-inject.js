@@ -17,8 +17,28 @@
   const failure = chinese
     ? "打开失败，请检查文件是否存在及默认打开方式。"
     : "Could not open the item. Check that it exists and has a default application.";
-  let tree;
-  let frame = 0;
+  const template = document.createElement("button");
+  template.type = "button";
+  template.title = title;
+  template.setAttribute("aria-label", title);
+  template.setAttribute("data-pi-web-open", "");
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("width", "11");
+  svg.setAttribute("height", "11");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "2.2");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.setAttribute("aria-hidden", "true");
+  const shape = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  shape.setAttribute(
+    "d",
+    "M15 3h6v6m0-6L10 14M9 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4",
+  );
+  svg.append(shape);
+  template.append(svg);
 
   function itemPath(label) {
     let path = label?.getAttribute("title") || "";
@@ -29,103 +49,83 @@
     return /^(?:\/|[a-z]:[\\/]|\\\\)/i.test(path) ? path : null;
   }
 
-  function update() {
-    frame = 0;
-    observer.disconnect();
+  async function openItem(event) {
+    event.preventDefault();
+    event.stopPropagation();
+    const button = event.currentTarget;
+    const path = itemPath(
+      button.parentElement?.querySelector(":scope > span[title]"),
+    );
+    if (!path || button.disabled) return;
+    button.disabled = true;
     try {
-      const sidebar = document.querySelector("#session-sidebar");
-      tree = sidebar?.querySelector(".sidebar-files-scroll");
-      if (!tree) return;
-      for (const label of tree.querySelectorAll("span[title]")) {
-        const row = label.parentElement;
-        if (
-          !itemPath(label) ||
-          row.querySelector(":scope > button[data-pi-web-open]")
-        )
-          continue;
-        const button = document.createElement("button");
-        button.type = "button";
-        button.title = title;
-        button.setAttribute("aria-label", title);
-        button.setAttribute("data-pi-web-open", "");
-        const svg = document.createElementNS(
-          "http://www.w3.org/2000/svg",
-          "svg",
-        );
-        svg.setAttribute("viewBox", "0 0 24 24");
-        svg.setAttribute("width", "11");
-        svg.setAttribute("height", "11");
-        svg.setAttribute("fill", "none");
-        svg.setAttribute("stroke", "currentColor");
-        svg.setAttribute("stroke-width", "2.2");
-        svg.setAttribute("stroke-linecap", "round");
-        svg.setAttribute("stroke-linejoin", "round");
-        svg.setAttribute("aria-hidden", "true");
-        const shape = document.createElementNS(
-          "http://www.w3.org/2000/svg",
-          "path",
-        );
-        shape.setAttribute(
-          "d",
-          "M15 3h6v6m0-6L10 14M9 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4",
-        );
-        svg.append(shape);
-        button.append(svg);
-        button.addEventListener("click", async (event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          const path = itemPath(row.querySelector(":scope > span[title]"));
-          if (!path || button.disabled) return;
-          button.disabled = true;
-          try {
-            await invoke("plugin:opener|open_path", { path });
-          } catch (error) {
-            console.warn("[Pi Web file open] Could not open item:", error);
-            if (typeof window.pakeToast === "function")
-              window.pakeToast(failure);
-          } finally {
-            button.disabled = false;
-          }
-        });
-        row.setAttribute("data-pi-web-file-row", "");
-        row.append(button);
-      }
+      await invoke("plugin:opener|open_path", { path });
+    } catch (error) {
+      console.warn("[Pi Web file open] Could not open item:", error);
+      if (typeof window.pakeToast === "function") window.pakeToast(failure);
     } finally {
-      observer.observe(document.documentElement, {
-        childList: true,
-        subtree: true,
-        attributes: true,
-        attributeFilter: ["title", "data-hidden-reason"],
-      });
+      button.disabled = false;
     }
   }
 
-  function schedule() {
-    if (!frame) frame = requestAnimationFrame(update);
+  function addButton(label) {
+    if (!itemPath(label)) return;
+    const row = label.parentElement;
+    if (row.querySelector(":scope > button[data-pi-web-open]")) return;
+    const button = template.cloneNode(true);
+    button.addEventListener("click", openItem);
+    row.setAttribute("data-pi-web-file-row", "");
+    row.append(button);
   }
+
+  function scan(root) {
+    if (root.matches("span[title]")) addButton(root);
+    if (!root.childElementCount) return;
+    for (const label of root.querySelectorAll("span[title]")) addButton(label);
+  }
+
+  let sidebar;
+  let tree;
+  function mount() {
+    sidebar = document.getElementById("session-sidebar");
+    tree = sidebar?.querySelector(".sidebar-files-scroll");
+    if (tree) scan(tree);
+  }
+
   const observer = new MutationObserver((records) => {
-    if (
-      records.some(
-        ({ target, addedNodes, removedNodes }) =>
-          tree?.contains(target) ||
-          [...addedNodes, ...removedNodes].some(
-            (node) =>
-              node.nodeType === 1 &&
-              (node.matches("#session-sidebar, .sidebar-files-scroll") ||
-                node.querySelector("#session-sidebar, .sidebar-files-scroll")),
-          ),
-      )
-    )
-      schedule();
+    if (!sidebar?.isConnected || (tree && !sidebar.contains(tree)))
+      return mount();
+    if (!tree) {
+      if (records.some(({ target }) => sidebar.contains(target))) mount();
+      return;
+    }
+    for (const { target, type, addedNodes, removedNodes } of records) {
+      if (!tree.contains(target)) continue;
+      if (type === "attributes" && target.matches("span[title]"))
+        addButton(target);
+      for (const node of addedNodes) {
+        if (
+          node.nodeType === 1 &&
+          tree.contains(node) &&
+          !node.hasAttribute("data-pi-web-open")
+        )
+          scan(node);
+      }
+      for (const node of removedNodes) {
+        if (node.matches?.("button[data-pi-web-open]"))
+          addButton(target.querySelector(":scope > span[title]"));
+      }
+    }
   });
   function start() {
-    update();
+    mount();
+    observer.observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+      attributeFilter: ["title", "data-hidden-reason"],
+    });
   }
-  window.addEventListener("pagehide", () => {
-    observer.disconnect();
-    cancelAnimationFrame(frame);
-    frame = 0;
-  });
+  window.addEventListener("pagehide", () => observer.disconnect());
   window.addEventListener("pageshow", (event) => {
     if (event.persisted) start();
   });
@@ -382,8 +382,8 @@
   let mainHeader;
   let layout;
   let frame = 0;
-  const adaptedHeaders = new Set();
-  const observed = new Set();
+  let adaptedHeaders = [];
+  let observed = [];
   const resizeObserver = new ResizeObserver(schedule);
   const mutationObserver = new MutationObserver((records) => {
     if (
@@ -449,19 +449,13 @@
   }
 
   function observeSizes() {
-    const next = new Set([sidebar, sidebarHeader, mainHeader].filter(Boolean));
-    for (const element of observed) {
-      if (!next.has(element)) {
-        resizeObserver.unobserve(element);
-        observed.delete(element);
-      }
-    }
+    const next = [sidebar, sidebarHeader, mainHeader];
+    if (next.every((element, index) => element === observed[index])) return;
+    resizeObserver.disconnect();
     for (const element of next) {
-      if (!observed.has(element)) {
-        resizeObserver.observe(element);
-        observed.add(element);
-      }
+      if (element) resizeObserver.observe(element);
     }
+    observed = next;
   }
 
   function update() {
@@ -483,46 +477,46 @@
       if (headers.includes(header)) continue;
       header.removeAttribute(marker);
       header.style.removeProperty(gutterProperty);
-      adaptedHeaders.delete(header);
     }
     // Commit the initial gutter before enabling the sidebar's matching animation.
-    const initialMain = eligible && !adaptedHeaders.has(mainHeader);
+    const initialMain = eligible && !adaptedHeaders.includes(mainHeader);
+    adaptedHeaders = headers;
+    if (!eligible) return;
     if (initialMain)
       mainHeader.style.setProperty("--pi-web-titlebar-transition", "none");
     for (const header of headers) {
       const kind = header === sidebarHeader ? "sidebar" : "main";
-      adaptedHeaders.add(header);
       if (header.getAttribute(marker) !== kind)
         header.setAttribute(marker, kind);
-
-      let gutter = 80;
-      if (kind === "sidebar" && header.dataset.fit === "2") {
-        // At Pi Web's smallest fitting state, give the existing controls priority.
-        // Their measured widths include tab counts, current fonts and locale.
-        let controlsWidth = 0;
-        for (const child of header.children) {
-          if (child.matches(".sidebar-header-spacer")) continue;
-          const style = getComputedStyle(child);
-          if (style.display === "none") continue;
-          controlsWidth +=
-            child.getBoundingClientRect().width +
-            (parseFloat(style.marginLeft) || 0) +
-            (parseFloat(style.marginRight) || 0);
-        }
-        const rightPadding =
-          parseFloat(getComputedStyle(header).paddingRight) || 0;
-        gutter = Math.max(
-          0,
-          Math.min(
-            80,
-            Math.floor(header.clientWidth - rightPadding - controlsWidth),
-          ),
-        );
-      }
-      const value = `${gutter}px`;
-      if (header.style.getPropertyValue(gutterProperty) !== value)
-        header.style.setProperty(gutterProperty, value);
     }
+
+    let gutter = 80;
+    if (sidebarHeader.dataset.fit === "2") {
+      // At Pi Web's smallest fitting state, give the existing controls priority.
+      // Their measured widths include tab counts, current fonts and locale.
+      let controlsWidth = 0;
+      for (const child of sidebarHeader.children) {
+        if (child.matches(".sidebar-header-spacer")) continue;
+        const style = getComputedStyle(child);
+        if (style.display === "none") continue;
+        controlsWidth +=
+          child.getBoundingClientRect().width +
+          (parseFloat(style.marginLeft) || 0) +
+          (parseFloat(style.marginRight) || 0);
+      }
+      const rightPadding =
+        parseFloat(getComputedStyle(sidebarHeader).paddingRight) || 0;
+      gutter = Math.max(
+        0,
+        Math.min(
+          80,
+          Math.floor(sidebarHeader.clientWidth - rightPadding - controlsWidth),
+        ),
+      );
+    }
+    const value = `${gutter}px`;
+    if (sidebarHeader.style.getPropertyValue(gutterProperty) !== value)
+      sidebarHeader.style.setProperty(gutterProperty, value);
     if (initialMain) {
       mainHeader.getBoundingClientRect();
       mainHeader.style.removeProperty("--pi-web-titlebar-transition");
@@ -546,7 +540,7 @@
   window.addEventListener("pagehide", () => {
     mutationObserver.disconnect();
     resizeObserver.disconnect();
-    observed.clear();
+    observed = [];
     cancelAnimationFrame(frame);
     frame = 0;
   });

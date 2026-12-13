@@ -1,6 +1,6 @@
 use crate::AppConfig;
 use tauri::ipc::{CapabilityBuilder, RuntimeCapability};
-use tauri::utils::acl::capability::{Capability, CapabilityFile, CapabilityRemote};
+use tauri::utils::acl::capability::{Capability, CapabilityFile};
 
 pub(crate) fn configure(
     config: &AppConfig,
@@ -20,51 +20,23 @@ pub(crate) fn configure(
     Ok(())
 }
 
-struct Capabilities(Vec<Capability>);
-
-impl RuntimeCapability for Capabilities {
-    fn build(self) -> CapabilityFile {
-        CapabilityFile::List(self.0)
+/// Apply only the path grant to the same app windows, with no inferred aliases.
+pub fn open_path_capability(base: &Capability, entry_origins: Vec<String>) -> Capability {
+    let mut builder = CapabilityBuilder::new("pake-open-path")
+        .webviews(&base.webviews)
+        .windows(&base.windows)
+        .permission_scoped(
+            "opener:allow-open-path",
+            vec![serde_json::json!({ "path": "**" })],
+            Vec::new(),
+        );
+    for origin in entry_origins {
+        builder = builder.remote(origin);
     }
-}
-
-/// Keep the upstream grants intact and scope path opening to explicit entries.
-pub fn runtime_capabilities(
-    config: &AppConfig,
-    remote: Option<impl RuntimeCapability>,
-    entry_origins: Vec<String>,
-) -> impl RuntimeCapability {
-    let mut capabilities = match remote.map(RuntimeCapability::build) {
-        Some(CapabilityFile::Capability(capability)) => vec![capability],
-        Some(CapabilityFile::List(list) | CapabilityFile::NamedList { capabilities: list }) => list,
-        None => Vec::new(),
+    let CapabilityFile::Capability(opener) = builder.build() else {
+        unreachable!("CapabilityBuilder produces one capability");
     };
-    if config.allow_open_path {
-        let CapabilityFile::Capability(mut opener) = CapabilityBuilder::new("pake-open-path")
-            .webviews(["pake", "pake-*"])
-            .permission_scoped(
-                "opener:allow-open-path",
-                vec![serde_json::json!({ "path": "**" })],
-                Vec::new(),
-            )
-            .build()
-        else {
-            unreachable!("CapabilityBuilder produces one capability");
-        };
-        for capability in &capabilities {
-            if capability.remote.is_some() {
-                opener.webviews.clone_from(&capability.webviews);
-                opener.windows.clone_from(&capability.windows);
-            }
-        }
-        if !entry_origins.is_empty() {
-            opener.remote = Some(CapabilityRemote {
-                urls: entry_origins,
-            });
-        }
-        capabilities.push(opener);
-    }
-    Capabilities(capabilities)
+    opener
 }
 
 #[cfg(test)]
@@ -90,40 +62,5 @@ mod tests {
             false
         );
         assert_eq!(tauri_config.plugins.0["opener"]["other"], 1);
-    }
-
-    #[test]
-    fn grant_keeps_the_upstream_capability_and_only_scopes_paths_to_the_default_app() {
-        let upstream = CapabilityBuilder::new("upstream")
-            .remote("https://example.com/*".into())
-            .remote("https://www.example.com/*".into())
-            .webviews(["pake", "pake-*"])
-            .permission("core:window:allow-close");
-        let config: AppConfig =
-            serde_json::from_value(serde_json::json!({ "allow_open_path": true })).unwrap();
-        let CapabilityFile::List(capabilities) = runtime_capabilities(
-            &config,
-            Some(upstream),
-            vec!["https://example.com/*".into()],
-        )
-        .build() else {
-            unreachable!()
-        };
-        assert_eq!(capabilities.len(), 2);
-        assert_eq!(capabilities[0].identifier, "upstream");
-        let opener = &capabilities[1];
-        assert!(opener.local);
-        assert_eq!(capabilities[0].remote.as_ref().unwrap().urls.len(), 2);
-        assert_eq!(
-            opener.remote.as_ref().unwrap().urls,
-            ["https://example.com/*"]
-        );
-        assert_eq!(opener.webviews, capabilities[0].webviews);
-        assert_eq!(
-            serde_json::to_value(&opener.permissions).unwrap(),
-            serde_json::json!([{
-                "identifier": "opener:allow-open-path", "allow": [{ "path": "**" }], "deny": []
-            }])
-        );
     }
 }

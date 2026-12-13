@@ -27,9 +27,9 @@ See the [Pi Web build guide](../build/pi-web/README.md) for the complete command
 
 ## Fork Maintenance Boundary
 
-The CLI enhancement facade in `bin/extensions/enhancements.ts` delegates managed-service behavior to `bin/extensions/managed-local-app/` and handles the independent `--allow-open-path` opt-in. The config loader dispatches extension fields once; upstream numeric validation and origin capability generation remain authoritative for upstream behavior.
+`bin/extensions/options.ts` declares the flags, defaults and ranges shared by the CLI and config loader. `bin/extensions/enhancements.ts` validates option combinations and writes the runtime configuration. The builder selects the `managed-server` Cargo feature from the same validated server configuration that goes into `pake.json`.
 
-The native implementation lives in the `src-tauri/extensions/pake-enhancements` workspace crate. The application retains a runtime adapter after single-instance registration, a capability adapter reusing the upstream configured origins, and a window-builder adapter shared by every window. Flattened configuration preserves the existing JSON fields. Window settings and path-opening authorization work independently of the optional `managed-server` feature; its dialog and process-management dependencies are enabled only for managed builds.
+The `src-tauri/extensions/pake-enhancements` crate handles process ownership, window settings and the optional path grant. The host registers the server after the single-instance plugin. `PakeConfig::runtime_capabilities` validates the configured origins once. Standard IPC also covers eligible apex and www aliases. The path grant covers packaged local pages and explicit entry origins only. Window settings and path opening work independently of `managed-server`.
 
 `.github/managed-local-apps.json` lists recipe paths and generic runner targets. The Pi Web recipe lives in `build/pi-web/recipe.json`. The release workflow derives its matrix and expected artifact filenames from this data. Add another application through a recipe rather than editing the builder. Existing identifiers and release names stay stable.
 

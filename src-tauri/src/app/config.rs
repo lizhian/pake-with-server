@@ -199,28 +199,8 @@ impl PakeConfig {
         (self.windows[0].hide_dock_icon || self.is_popover()) && self.show_system_tray()
     }
 
-    pub fn remote_capability(
-        &self,
-    ) -> Result<Option<RemoteCapability>, Box<dyn std::error::Error>> {
-        let origins = self.remote_origin_patterns(true)?;
-        if origins.is_empty() {
-            return Ok(None);
-        }
-
-        // Reuse the local permission set, including scopes, without keeping a
-        // second list that can drift or widening grants after navigation.
-        let mut capability: Capability =
-            serde_json::from_str(include_str!("../../capabilities/default.json"))?;
-        capability.identifier = "pake-configured-origins".into();
-        capability.local = false;
-        capability.remote = Some(CapabilityRemote { urls: origins });
-        Ok(Some(RemoteCapability(capability)))
-    }
-
-    pub(crate) fn remote_origin_patterns(
-        &self,
-        include_www_alias: bool,
-    ) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    pub fn runtime_capabilities(&self) -> Result<RuntimeCapabilities, Box<dyn std::error::Error>> {
+        let mut entries = Vec::new();
         let mut origins = Vec::new();
         for window in self
             .windows
@@ -242,23 +222,39 @@ impl PakeConfig {
                 .port()
                 .map(|port| format!(":{port}"))
                 .unwrap_or_default();
-            let push_origin =
-                |origins: &mut Vec<String>, h: &str| -> Result<(), Box<dyn std::error::Error>> {
-                    let origin = format!("{}://{}{}/*", url.scheme(), h.replace(':', "\\:"), port);
-                    origin.parse::<RemoteUrlPattern>()?;
-                    if !origins.contains(&origin) {
-                        origins.push(origin);
-                    }
-                    Ok(())
-                };
-            push_origin(&mut origins, host)?;
-            if include_www_alias {
-                if let Some(alias) = apex_www_alias(host) {
-                    push_origin(&mut origins, &alias)?;
+            let mut push_origin = |h: &str| -> Result<(), Box<dyn std::error::Error>> {
+                let origin = format!("{}://{}{}/*", url.scheme(), h.replace(':', "\\:"), port);
+                origin.parse::<RemoteUrlPattern>()?;
+                // An explicit entry may already be present as another window's alias.
+                if self.enhancements.allow_open_path && h == host && !entries.contains(&origin) {
+                    entries.push(origin.clone());
                 }
+                if !origins.contains(&origin) {
+                    origins.push(origin);
+                }
+                Ok(())
+            };
+            push_origin(host)?;
+            if let Some(alias) = apex_www_alias(host) {
+                push_origin(&alias)?;
             }
         }
-        Ok(origins)
+
+        let mut capabilities = Vec::new();
+        if !origins.is_empty() || self.enhancements.allow_open_path {
+            let mut base: Capability =
+                serde_json::from_str(include_str!("../../capabilities/default.json"))?;
+            if self.enhancements.allow_open_path {
+                capabilities.push(pake_enhancements::open_path_capability(&base, entries));
+            }
+            if !origins.is_empty() {
+                base.identifier = "pake-configured-origins".into();
+                base.local = false;
+                base.remote = Some(CapabilityRemote { urls: origins });
+                capabilities.push(base);
+            }
+        }
+        Ok(RuntimeCapabilities(capabilities))
     }
 }
 
@@ -291,11 +287,11 @@ fn apex_www_alias(host: &str) -> Option<String> {
     None
 }
 
-pub struct RemoteCapability(Capability);
+pub struct RuntimeCapabilities(Vec<Capability>);
 
-impl RuntimeCapability for RemoteCapability {
+impl RuntimeCapability for RuntimeCapabilities {
     fn build(self) -> CapabilityFile {
-        CapabilityFile::Capability(self.0)
+        CapabilityFile::List(self.0)
     }
 }
 
@@ -465,8 +461,8 @@ mod tests {
         let local: Capability =
             serde_json::from_str(include_str!("../../capabilities/default.json")).unwrap();
         let mut capabilities = BTreeMap::from([(local.identifier.clone(), local)]);
-        if let Some(remote) = config.remote_capability().unwrap() {
-            capabilities.insert(remote.0.identifier.clone(), remote.0);
+        for capability in config.runtime_capabilities().unwrap().0 {
+            capabilities.insert(capability.identifier.clone(), capability);
         }
         Resolved::resolve(
             &manifest,
@@ -490,6 +486,8 @@ mod tests {
             })
         })
     }
+
+    include!("../../extensions/pake-enhancements/tests/host/open_path.rs");
 
     #[test]
     fn remote_ipc_requires_the_configured_scheme_host_and_port() {
@@ -537,7 +535,7 @@ mod tests {
     fn local_pages_keep_permissions_without_any_remote_grant() {
         let mut config = config_for("index.html");
         config.windows[0].url_type = "local".into();
-        assert!(config.remote_capability().unwrap().is_none());
+        assert!(config.runtime_capabilities().unwrap().0.is_empty());
         let acl = resolve(&config);
         assert!(acl.has_app_acl);
         assert!(allows(&acl, "download_file", "pake", None));
@@ -580,12 +578,12 @@ mod tests {
         local.url = "index.html".into();
         local.url_type = "local".into();
         config.windows.push(local);
-        let remote = config.remote_capability().unwrap().unwrap();
+        let remote = config.runtime_capabilities().unwrap().0.remove(0);
         assert_eq!(
-            remote.0.remote.unwrap().urls,
+            remote.remote.unwrap().urls,
             vec!["https://example.com/*", "https://www.example.com/*"]
         );
-        assert!(!remote.0.local);
+        assert!(!remote.local);
     }
 
     #[test]
@@ -633,22 +631,21 @@ mod tests {
 
         // Private multi-tenant suffixes (github.io) and non-apex subdomains must not widen.
         let gh_pages = config_for("https://user.github.io/site")
-            .remote_capability()
+            .runtime_capabilities()
             .unwrap()
-            .unwrap();
+            .0
+            .remove(0);
         assert_eq!(
-            gh_pages.0.remote.unwrap().urls,
+            gh_pages.remote.unwrap().urls,
             vec!["https://user.github.io/*"]
         );
 
         let sub = config_for("https://app.example.com/")
-            .remote_capability()
+            .runtime_capabilities()
             .unwrap()
-            .unwrap();
-        assert_eq!(
-            sub.0.remote.unwrap().urls,
-            vec!["https://app.example.com/*"]
-        );
+            .0
+            .remove(0);
+        assert_eq!(sub.remote.unwrap().urls, vec!["https://app.example.com/*"]);
     }
 
     #[test]
@@ -660,7 +657,7 @@ mod tests {
             "data:text/html,hello",
         ] {
             assert!(
-                config_for(url).remote_capability().is_err(),
+                config_for(url).runtime_capabilities().is_err(),
                 "accepted {url}"
             );
         }

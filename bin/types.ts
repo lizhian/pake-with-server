@@ -1,10 +1,8 @@
+import type { EnhancementCliOptions } from './extensions/options.js';
 import type {
-  ManagedLocalAppResolvedOptions,
-  ManagedWindowConfig,
-} from './extensions/managed-local-app/contracts.js';
-import type {
-  EnhancementCliOptions,
   EnhancementPakeConfig,
+  EnhancementWindowConfig,
+  ManagedServerConfig,
 } from './extensions/enhancements.js';
 
 export type SupportedPlatform = 'win32' | 'darwin' | 'linux';
@@ -184,8 +182,8 @@ export interface PakeCliOptions extends EnhancementCliOptions {
   microphone: boolean;
 }
 
-export interface PakeAppOptions
-  extends PakeCliOptions, ManagedLocalAppResolvedOptions {
+export interface PakeAppOptions extends PakeCliOptions {
+  server?: ManagedServerConfig;
   identifier: string;
 }
 
@@ -195,7 +193,7 @@ export interface PlatformSpecific<T> {
   windows: T;
 }
 
-export interface WindowConfig extends ManagedWindowConfig {
+export interface WindowConfig extends EnhancementWindowConfig {
   url: string;
   hide_title_bar: boolean;
   navigation_buttons: boolean;

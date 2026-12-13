@@ -1,6 +1,6 @@
 import { PakeCliOptions } from './types.js';
 import { getDefaultLinuxTargets } from './utils/platform.js';
-import { ENHANCEMENT_DEFAULTS } from './extensions/enhancements.js';
+import { ENHANCEMENT_DEFAULTS } from './extensions/options.js';
 
 export const DEFAULT_PAKE_OPTIONS: PakeCliOptions = {
   ...ENHANCEMENT_DEFAULTS,

@@ -60,13 +60,13 @@ PAKE_BUILD_APP=pi-web PAKE_BUILD_PLATFORM=macos PAKE_BUILD_ARCH=arm64 \
 
 ## 核心测试
 
-专项测试独立于上游测试，可按需手动运行，保留 8 个快速用例、7 个浏览器用例（5 个标题栏／历史布局、2 个文件打开）和 1 个原生场景：
+专项测试独立于上游测试，可按需手动运行，包含 8 个快速用例、9 个浏览器用例（6 个标题栏／历史布局、3 个文件打开）和 1 个原生场景：
 
 ```bash
 # 8 fast cases: isolation, proxies, delegation, contexts, links and failures
 node --test build/pi-web/tests/popup.test.mjs
 
-# 7 browser cases: titlebar transitions, file panel, history and native Open buttons
+# 9 browser cases: titlebar transitions, file panel, history and native Open buttons
 # Install the pinned runtime outside the project dependencies
 PI_WEB_TEST_RUNTIME="$(mktemp -d)"
 npm install --prefix "$PI_WEB_TEST_RUNTIME" --no-save --package-lock=false playwright@1.62.1

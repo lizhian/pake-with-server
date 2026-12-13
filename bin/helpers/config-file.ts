@@ -2,7 +2,7 @@ import fsExtra from 'fs-extra';
 import { DEFAULT_PAKE_OPTIONS as DEFAULT } from '../defaults';
 import { PakeError } from '../utils/error';
 import { PakeCliOptions } from '../types';
-import { parseManagedLocalAppConfigField } from '../extensions/managed-local-app';
+import { ENHANCEMENT_CONFIG } from '../extensions/options';
 
 /**
  * `--config <path>` support: a declarative JSON manifest whose fields mirror
@@ -20,7 +20,12 @@ export interface LoadedConfigFile {
 const REJECTED_KEYS = new Set(['config', 'json', 'version']);
 
 // Optional CLI options that have no entry in DEFAULT_PAKE_OPTIONS.
-const EXTRA_STRING_KEYS = new Set(['name', 'title', 'identifier']);
+const EXTRA_STRING_KEYS = new Set([
+  'name',
+  'title',
+  'identifier',
+  ...ENHANCEMENT_CONFIG.stringKeys,
+]);
 
 type ExpectedType = 'string' | 'number' | 'boolean' | 'string[]';
 
@@ -30,6 +35,7 @@ type NumberRange = { min: number; max?: number; integer?: boolean };
 // so a config file cannot smuggle a value the same flag would reject.
 // Like --zoom, zoom must be an integer: pake.json stores it as a Rust u32.
 const NUMBER_RANGES: Record<string, NumberRange> = {
+  ...ENHANCEMENT_CONFIG.numberRanges,
   width: { min: 0 },
   height: { min: 0 },
   minWidth: { min: 0 },
@@ -49,6 +55,7 @@ function expectedTypeFor(key: string): ExpectedType | null {
   if (key === 'inject') return 'string[]';
   if (key === 'hideOnClose') return 'boolean';
   if (EXTRA_STRING_KEYS.has(key)) return 'string';
+  if (NUMBER_RANGES[key]) return 'number';
   const defaultValue = (DEFAULT as unknown as Record<string, unknown>)[key];
   const type = typeof defaultValue;
   if (type === 'string' || type === 'number' || type === 'boolean') {
@@ -124,12 +131,6 @@ export async function loadConfigFile(
         code: 'INVALID_INPUT',
         hint: 'Field names are camelCase CLI option names; see schema/pake.schema.json.',
       });
-    }
-
-    const extension = parseManagedLocalAppConfigField(key, value);
-    if (extension.handled) {
-      (result.options as Record<string, unknown>)[key] = extension.value;
-      continue;
     }
 
     const expected = expectedTypeFor(key);
